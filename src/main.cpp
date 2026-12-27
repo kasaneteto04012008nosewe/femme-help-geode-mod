@@ -189,19 +189,19 @@ class $modify(FemmePlayLayer, PlayLayer) {
         bool isTwoPlayerDual = m_gameState.m_isDualMode && m_levelSettings && m_levelSettings->m_twoPlayerMode;
 
         if (dualCoop && isTwoPlayerDual && m_player2) {
-            bool wantP2 = femme_state::botP2.decideInput(this, m_player2);
+            bool wantP2 = femme_state::botP2.decideInput(this, m_player2, dt);
             if (wantP2 != femme_state::p2Holding) {
                 femme_state::p2Holding = wantP2;
                 this->handleButton(wantP2, static_cast<int>(PlayerButton::Jump), false);
             }
         } else {
-            bool wantP1 = femme_state::botP1.decideInput(this, m_player1);
+            bool wantP1 = femme_state::botP1.decideInput(this, m_player1, dt);
             if (wantP1 != femme_state::p1Holding) {
                 femme_state::p1Holding = wantP1;
                 this->handleButton(wantP1, static_cast<int>(PlayerButton::Jump), true);
             }
             if (m_gameState.m_isDualMode && m_player2) {
-                bool wantP2 = femme_state::botP2.decideInput(this, m_player2);
+                bool wantP2 = femme_state::botP2.decideInput(this, m_player2, dt);
                 if (wantP2 != femme_state::p2Holding) {
                     femme_state::p2Holding = wantP2;
                     this->handleButton(wantP2, static_cast<int>(PlayerButton::Jump), false);

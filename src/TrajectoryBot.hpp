@@ -7,7 +7,10 @@ enum class BotMode {
     Ship,
     Ball,
     UFO,
-    Wave
+    Wave,
+    Robot,
+    Spider,
+    Swing
 };
 
 struct ObjBox {
@@ -15,8 +18,12 @@ struct ObjBox {
     float maxX;
     float minY;
     float maxY;
+    float cx;
+    float cy;
+    int objectId;
     bool hazard;
     bool solid;
+    bool orb;
 };
 
 struct PredictedState {
@@ -29,8 +36,8 @@ struct PredictedState {
 };
 
 /**
- * Physics-based recursive lookahead bot (NOT a macro recorder).
- * Supports Cube, Ship, Ball, UFO, and Wave with internal-only trajectories.
+ * Physics-based lookahead bot (NOT a macro recorder).
+ * Supports Cube, Ship, Ball, UFO, Wave, Robot, Spider, Swing + Jump Orbs.
  */
 class TrajectoryBot {
 public:
@@ -46,24 +53,16 @@ public:
     void reset();
 
     BotMode detectMode(PlayerObject* player) const;
-    bool decideInput(PlayLayer* playLayer, PlayerObject* player);
+    bool decideInput(PlayLayer* playLayer, PlayerObject* player, float dt);
 
 private:
     std::vector<ObjBox> collectNearby(PlayLayer* playLayer, float playerX, float maxLook) const;
-    bool isHazardAt(std::vector<ObjBox> const& objs, float x, float y, float hitboxHalf = 10.f) const;
-    bool isWallAhead(std::vector<ObjBox> const& objs, float x, float y, float lookDist, bool flipped) const;
+    static bool isJumpOrbId(int id);
+    bool isHazardAt(std::vector<ObjBox> const& objs, float x, float y, float halfX, float halfY) const;
+    bool findUpcomingHazard(std::vector<ObjBox> const& objs, float px, float py, float minDx, float maxDx, bool flipped, float& outDx) const;
+    bool findUpcomingWall(std::vector<ObjBox> const& objs, float px, float py, float minDx, float maxDx, bool flipped, float& outDx, float& outTopY) const;
     float groundYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackFloor) const;
     float ceilingYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackCeil) const;
-
-    bool simulateCubeBranch(
-        std::vector<ObjBox> const& objs,
-        PredictedState state,
-        bool startWithJump,
-        int remainingJumps,
-        float horizontalSpeed,
-        float floorY,
-        float ceilY
-    );
 
     bool simulateHoldMode(
         std::vector<ObjBox> const& objs,
@@ -79,5 +78,10 @@ private:
     bool m_internalOnly = true;
     bool m_holding = false;
     float m_ufoCooldown = 0.f;
-    float m_lastX = -9999.f;
+    float m_waveCooldown = 0.f;
+    float m_swingCooldown = 0.f;
+    float m_robotHoldTimer = 0.f;
+    float m_orbTapTimer = 0.f;
+    float m_lastOrbX = -99999.f;
+    float m_lastX = -99999.f;
 };
