@@ -1,14 +1,12 @@
 #include "FemmePopup.hpp"
 #include <algorithm>
 #include <array>
-#include <filesystem>
 
 static size_t g_rotationIndex = 0;
 
 std::string FemmePopup::resolveResourcePath(std::string const& relativeName) {
     auto fullPath = Mod::get()->getResourcesDir() / relativeName;
-    std::error_code ec;
-    if (std::filesystem::exists(fullPath, ec) && !ec) {
+    if (fullPath.exists()) {
         return fullPath.string();
     }
     return "";
@@ -64,7 +62,9 @@ std::string FemmePopup::pickTextSpriteForMood(FemmeMood mood) {
     return "text_ask.png";
 }
 
-bool FemmePopup::setup(FemmeMood mood, std::string message, std::function<void(bool)> onChoice) {
+bool FemmePopup::init(FemmeMood mood, std::string message, std::function<void(bool)> onChoice) {
+    if (!Popup::init(310.f, 226.f)) return false;
+
     m_mood = mood;
     m_message = std::move(message);
     m_onChoice = std::move(onChoice);
@@ -143,7 +143,7 @@ FemmePopup* FemmePopup::create(
     std::function<void(bool)> onChoice
 ) {
     auto* ret = new FemmePopup();
-    if (ret && ret->initAnchored(310.f, 226.f, mood, message, std::move(onChoice))) {
+    if (ret && ret->init(mood, message, std::move(onChoice))) {
         ret->autorelease();
         return ret;
     }

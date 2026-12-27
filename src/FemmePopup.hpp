@@ -12,13 +12,13 @@ enum class FemmeMood {
     Surrender
 };
 
-class FemmePopup : public Popup<FemmeMood, std::string, std::function<void(bool)>> {
+class FemmePopup : public geode::Popup {
 protected:
     FemmeMood m_mood = FemmeMood::AskHelp;
     std::string m_message;
     std::function<void(bool)> m_onChoice;
 
-    bool setup(FemmeMood mood, std::string message, std::function<void(bool)> onChoice) override;
+    bool init(FemmeMood mood, std::string message, std::function<void(bool)> onChoice);
     void playVoiceForMood(FemmeMood mood);
     std::string resolveResourcePath(std::string const& relativeName);
     std::string pickSpriteForMood(FemmeMood mood);

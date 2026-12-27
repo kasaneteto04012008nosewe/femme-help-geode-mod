@@ -2,7 +2,6 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <algorithm>
-#include <filesystem>
 #include <string>
 #include <utility>
 #include "FemmePopup.hpp"
@@ -69,8 +68,8 @@ namespace femme_state {
 }
 
 class $modify(FemmePlayLayer, PlayLayer) {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
         femme_state::botActive = false;
         femme_state::declinedAutoOffer = false;
         femme_state::surrendered = false;
@@ -164,9 +163,8 @@ class $modify(FemmePauseLayer, PauseLayer) {
 
         CCNode* spr = nullptr;
         auto btnPath = Mod::get()->getResourcesDir() / "femme_pause_btn.png";
-        std::error_code ec;
-        if (std::filesystem::exists(btnPath, ec) && !ec) {
-            spr = CCSprite::create(btnPath.string().c_str());
+        if (btnPath.exists()) {
+            spr = CCSprite::create(btnPath.c_str());
         }
         if (spr && spr->getContentSize().width > 0.f && spr->getContentSize().height > 0.f) {
             spr->setScale(std::min(38.f / spr->getContentSize().width, 38.f / spr->getContentSize().height));
