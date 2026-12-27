@@ -1,0 +1,157 @@
+{
+  "geode": "6.2.0",
+  "gd": {
+    "win": "2.2091",
+    "android": "2.2091",
+    "mac": "2.2091",
+    "ios": "2.2091"
+  },
+  "id": "user.femme-help",
+  "name": "Femme Help",
+  "version": "v1.0.0",
+  "developer": "Community",
+  "description": "Companion bot mod for Geometry Dash featuring a 5-jump internal trajectory solver, specific percentage section assist, and 2-player dual co-op.",
+  "tags": [
+    "gameplay",
+    "enhancement",
+    "offline"
+  ],
+  "dependencies": {
+    "geode.node-ids": ">=v1.18.0"
+  },
+  "resources": {
+    "files": [
+      "resources/femme_bye-hd.png",
+      "resources/femme_bye-uhd.png",
+      "resources/femme_bye.png",
+      "resources/femme_idle-hd.png",
+      "resources/femme_idle-uhd.png",
+      "resources/femme_idle.png",
+      "resources/femme_ok-hd.png",
+      "resources/femme_ok-uhd.png",
+      "resources/femme_ok.png",
+      "resources/femme_pause_btn-hd.png",
+      "resources/femme_pause_btn-uhd.png",
+      "resources/femme_pause_btn.png",
+      "resources/femme_sorry-hd.png",
+      "resources/femme_sorry-uhd.png",
+      "resources/femme_sorry.png",
+      "resources/sprites/046db9970ff9aafa954295a86b0211dd.png",
+      "resources/sprites/080152aa0fd262be133d0021ce87d277.png",
+      "resources/sprites/0c0d9e9037d9f403a222d14a179c0012.png",
+      "resources/sprites/15dde3f7ef0dbe50b41c1d87c7ec5054.png",
+      "resources/sprites/17a85922c8451a34a5a42d6cc4d76126.png",
+      "resources/sprites/1ae8634d0540ebe48f3be59547564709.png",
+      "resources/sprites/21d4eaddfb7a11d522ba3ef19420c6d5.png",
+      "resources/sprites/2278903173ff9f1e60390631421022cc.png",
+      "resources/sprites/2a33b27bcdb642a28c9db3a441a49574.png",
+      "resources/sprites/2f316765d51df8c37f298287403bf5d1.png",
+      "resources/sprites/30ec82886743d85b8b8226d7806eb7a0.png",
+      "resources/sprites/37127db243e47e85d1ec60c595c92b82.png",
+      "resources/sprites/39d670a2a33fe966c53e4a6fef7ed7e1.png",
+      "resources/sprites/3c261640c590876e90aef4c54898795b.png",
+      "resources/sprites/438fc3c52b1987e5a9eff93a35207fca.png",
+      "resources/sprites/4b8e2034a12584b71788eea5c855b670.png",
+      "resources/sprites/51ee64d9dcafceda8865a07ade8c7519.png",
+      "resources/sprites/5f003bf8eabdc30566f8e2e1b098c611.png",
+      "resources/sprites/67dfc35d4a8ea554441f543018ce3be6.png",
+      "resources/sprites/81995148d60411a2002d74b1048304aa.png",
+      "resources/sprites/850e90be7b4292f69d3d12bb30aad31c.png",
+      "resources/sprites/857109b5ce2d83c0e558079c056da7de.png",
+      "resources/sprites/8646bf6bf5a513c8c983d0757e00391a.png",
+      "resources/sprites/87c32cc65193ff2452457caad9cb70be.png",
+      "resources/sprites/87da0c8a9d38fc29c39d16ba60e363c0.png",
+      "resources/sprites/904a58c6e76c0116e1e66b6dbc54cfbf.png",
+      "resources/sprites/970576c4ddeec9fa6818270d38031113.png",
+      "resources/sprites/A4f8c7679c74d43589bcddd5430a1d9c.png",
+      "resources/sprites/A523bdb8ea7a6ebb04601469c93b06b8.png",
+      "resources/sprites/Ad1e9affc7fe2054f3a7bec46dab574d.png",
+      "resources/sprites/C21b196c22dfa08503646b68ae403344.png",
+      "resources/sprites/C94ce9e328d49fc0ffcea89ed9cdc731.png",
+      "resources/sprites/De582a703887d6dd31b19f3f4f312ead.png",
+      "resources/sprites/Drunken_Goddess_Reflux_Femme_Soule_render2.png",
+      "resources/sprites/E418c4a86d907ee88886ac08ea42905a.png",
+      "resources/sprites/Efea7ae4b895098d705f87de391166bc.png",
+      "resources/sprites/F62cbdbc93f261c888e5dcfcbbd595b9.png",
+      "resources/voices/voice_ask.mp3",
+      "resources/voices/voice_no.mp3",
+      "resources/voices/voice_sorry.mp3",
+      "resources/voices/voice_yes.mp3"
+    ]
+  },
+  "settings": {
+    "death-threshold": {
+      "type": "int",
+      "name": "Death Threshold",
+      "description": "Number of deaths before Femme asks \"need help?\" automatically.",
+      "default": 5,
+      "min": 1,
+      "max": 200
+    },
+    "max-bot-attempts": {
+      "type": "int",
+      "name": "Max Femme Attempts",
+      "description": "Femme surrenders after failing this many attempts.",
+      "default": 100,
+      "min": 1,
+      "max": 1000
+    },
+    "lookahead-jumps": {
+      "type": "int",
+      "name": "Trajectory Lookahead Depth",
+      "description": "How many upcoming jumps/inputs Femme simulates internally.",
+      "default": 5,
+      "min": 1,
+      "max": 8
+    },
+    "internal-trajectory-only": {
+      "type": "bool",
+      "name": "Hide Trajectory From Player",
+      "description": "Keep the lookahead trajectory solver completely invisible to the player.",
+      "default": true
+    },
+    "section-enabled": {
+      "type": "bool",
+      "name": "Section Assist Only",
+      "description": "Only let Femme play inside the specified percentage range.",
+      "default": false
+    },
+    "section-range": {
+      "type": "string",
+      "name": "Assist Percentage Range",
+      "description": "Example: 34%-38%",
+      "default": "34%-57%",
+      "match": "^\\d{1,3}%?-\\d{1,3}%?$"
+    },
+    "dual-coop-enabled": {
+      "type": "bool",
+      "name": "Dual Co-op Mode",
+      "description": "In 2-player dual levels, Femme plays alongside you as Player 2.",
+      "default": true
+    },
+    "quality-mode": {
+      "type": "string",
+      "name": "Femme Sprite Quality",
+      "description": "auto follows Geometry Dash Low / Medium (-hd) / High (-uhd).",
+      "default": "alta",
+      "one-of": [
+        "auto",
+        "baja",
+        "media",
+        "alta"
+      ]
+    },
+    "rotate-extra-sprites": {
+      "type": "bool",
+      "name": "Rotate Extra Femme Poses",
+      "description": "Cycle through extra Femme sprites on each popup appearance.",
+      "default": true
+    },
+    "voice-enabled": {
+      "type": "bool",
+      "name": "Femme Voice Dialogues",
+      "description": "Play uploaded voice clips from resources/voices/ when Femme speaks.",
+      "default": true
+    }
+  }
+}
