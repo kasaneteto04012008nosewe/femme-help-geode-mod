@@ -11,6 +11,8 @@ void TrajectoryBot::configure(int lookaheadJumps, bool internalOnly) {
 
 void TrajectoryBot::reset() {
     m_holding = false;
+    m_ufoCooldown = 0.f;
+    m_lastX = -9999.f;
 }
 
 BotMode TrajectoryBot::detectMode(PlayerObject* player) const {
@@ -22,62 +24,117 @@ BotMode TrajectoryBot::detectMode(PlayerObject* player) const {
     return BotMode::Cube;
 }
 
-bool TrajectoryBot::isHazardAt(PlayLayer* playLayer, float x, float y, float hitboxHalf) const {
-    if (!playLayer || !playLayer->m_objects) return false;
+std::vector<ObjBox> TrajectoryBot::collectNearby(PlayLayer* playLayer, float playerX, float maxLook) const {
+    std::vector<ObjBox> out;
+    if (!playLayer || !playLayer->m_objects) return out;
+    out.reserve(48);
+
+    float minBound = playerX - 35.f;
+    float maxBound = playerX + maxLook;
 
     for (auto* obj : CCArrayExt<GameObject*>(playLayer->m_objects)) {
         if (!obj) continue;
-        float dx = obj->getPositionX() - x;
-        if (dx < -45.f || dx > 45.f) continue;
+        float ox = obj->getPositionX();
+        if (ox < minBound || ox > maxBound) continue;
 
-        if (obj->m_objectType != GameObjectType::Hazard &&
-            obj->m_objectType != GameObjectType::AnimatedHazard) {
-            continue;
-        }
+        auto type = obj->m_objectType;
+        bool isHaz = (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard);
+        bool isSol = (type == GameObjectType::Solid);
+        if (!isHaz && !isSol) continue;
 
         auto box = obj->getObjectRect();
-        float padX = box.size.width * 0.25f;
-        float padY = box.size.height * 0.22f;
-        cocos2d::CCRect hazardRect(
-            box.origin.x + padX,
-            box.origin.y + padY,
-            std::max(4.f, box.size.width - padX * 2.f),
-            std::max(4.f, box.size.height - padY * 2.f)
-        );
-        cocos2d::CCRect playerRect(x - hitboxHalf, y - hitboxHalf, hitboxHalf * 2.f, hitboxHalf * 2.f);
-        if (hazardRect.intersectsRect(playerRect)) {
+        if (box.size.width <= 0.5f || box.size.height <= 0.5f) continue;
+
+        if (isHaz) {
+            float padX = box.size.width * 0.20f;
+            float padY = box.size.height * 0.16f;
+            out.push_back(ObjBox {
+                box.origin.x + padX,
+                box.origin.x + box.size.width - padX,
+                box.origin.y + padY,
+                box.origin.y + box.size.height - padY,
+                true,
+                false
+            });
+        } else {
+            out.push_back(ObjBox {
+                box.origin.x,
+                box.origin.x + box.size.width,
+                box.origin.y,
+                box.origin.y + box.size.height,
+                false,
+                true
+            });
+        }
+    }
+    return out;
+}
+
+bool TrajectoryBot::isHazardAt(std::vector<ObjBox> const& objs, float x, float y, float hitboxHalf) const {
+    float pMinX = x - hitboxHalf;
+    float pMaxX = x + hitboxHalf;
+    float pMinY = y - hitboxHalf;
+    float pMaxY = y + hitboxHalf;
+    for (auto const& o : objs) {
+        if (!o.hazard) continue;
+        if (pMaxX >= o.minX && pMinX <= o.maxX && pMaxY >= o.minY && pMinY <= o.maxY) {
             return true;
         }
     }
     return false;
 }
 
-float TrajectoryBot::groundYAt(PlayLayer* playLayer, float x, float currentY) const {
-    float floorY = 105.f;
-    if (!playLayer || !playLayer->m_objects) return floorY;
+bool TrajectoryBot::isWallAhead(std::vector<ObjBox> const& objs, float x, float y, float lookDist, bool flipped) const {
+    float pMinX = x + 10.f;
+    float pMaxX = x + lookDist;
+    float pCenterY = y;
+    for (auto const& o : objs) {
+        if (!o.solid) continue;
+        if (pMaxX < o.minX || pMinX > o.maxX) continue;
+        // Solid face blocking the player horizontally at body height
+        if (!flipped) {
+            if (o.maxY > pCenterY - 6.f && o.minY < pCenterY + 12.f) return true;
+        } else {
+            if (o.minY < pCenterY + 6.f && o.maxY > pCenterY - 12.f) return true;
+        }
+    }
+    return false;
+}
 
-    for (auto* obj : CCArrayExt<GameObject*>(playLayer->m_objects)) {
-        if (!obj || obj->m_objectType != GameObjectType::Solid) continue;
-        auto box = obj->getObjectRect();
-        if (x + 12.f < box.getMinX() || x - 12.f > box.getMaxX()) continue;
-        float topY = box.getMaxY() + 15.f;
-        if (currentY >= topY - 12.f && topY > floorY) {
+float TrajectoryBot::groundYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackFloor) const {
+    float floorY = fallbackFloor;
+    for (auto const& o : objs) {
+        if (!o.solid) continue;
+        if (x + 12.f < o.minX || x - 12.f > o.maxX) continue;
+        float topY = o.maxY + 15.f;
+        if (currentY >= topY - 14.f && topY > floorY) {
             floorY = topY;
         }
     }
     return floorY;
 }
 
-float TrajectoryBot::ceilingYAt(PlayLayer* playLayer, float /*x*/) const {
-    return 375.f;
+float TrajectoryBot::ceilingYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackCeil) const {
+    float ceilY = fallbackCeil;
+    for (auto const& o : objs) {
+        if (!o.solid) continue;
+        if (x + 12.f < o.minX || x - 12.f > o.maxX) continue;
+        float botY = o.minY - 15.f;
+        if (currentY <= botY + 14.f && botY < ceilY) {
+            ceilY = botY;
+        }
+    }
+    return ceilY;
 }
 
 bool TrajectoryBot::simulateCubeBranch(
-    PlayLayer* playLayer,
+    std::vector<ObjBox> const& objs,
     PredictedState state,
     bool startWithJump,
     int remainingJumps,
-    float horizontalSpeed
+    float horizontalSpeed,
+    float floorY,
+    float ceilY
 ) {
     if (remainingJumps <= 0) return true;
     const float gravDir = state.flipped ? -1.f : 1.f;
@@ -86,29 +143,34 @@ bool TrajectoryBot::simulateCubeBranch(
         state.onGround = false;
     }
 
-    constexpr int kMaxSteps = 260;
+    constexpr int kMaxSteps = 180;
     for (int step = 0; step < kMaxSteps; ++step) {
         state.x += horizontalSpeed * kDt;
         state.vy += kGravity * gravDir * kDt;
         state.y += state.vy * kDt;
 
-        float supportY = groundYAt(playLayer, state.x, state.y);
-        if (!state.flipped && state.y <= supportY) {
-            state.y = supportY;
-            state.vy = 0.f;
-            state.onGround = true;
-        } else if (state.flipped && state.y >= ceilingYAt(playLayer, state.x)) {
-            state.y = ceilingYAt(playLayer, state.x);
-            state.vy = 0.f;
-            state.onGround = true;
+        if (!state.flipped) {
+            float supportY = groundYAt(objs, state.x, state.y, floorY);
+            if (state.y <= supportY) {
+                state.y = supportY;
+                state.vy = 0.f;
+                state.onGround = true;
+            }
+        } else {
+            float supportY = ceilingYAt(objs, state.x, state.y, ceilY);
+            if (state.y >= supportY) {
+                state.y = supportY;
+                state.vy = 0.f;
+                state.onGround = true;
+            }
         }
 
-        if (isHazardAt(playLayer, state.x, state.y)) return false;
+        if (isHazardAt(objs, state.x, state.y, 10.f)) return false;
 
         if (step > 12 && state.onGround) {
             if (remainingJumps == 1) return true;
-            if (simulateCubeBranch(playLayer, state, false, remainingJumps - 1, horizontalSpeed)) return true;
-            if (simulateCubeBranch(playLayer, state, true, remainingJumps - 1, horizontalSpeed)) return true;
+            if (simulateCubeBranch(objs, state, false, remainingJumps - 1, horizontalSpeed, floorY, ceilY)) return true;
+            if (simulateCubeBranch(objs, state, true, remainingJumps - 1, horizontalSpeed, floorY, ceilY)) return true;
             return false;
         }
     }
@@ -116,16 +178,15 @@ bool TrajectoryBot::simulateCubeBranch(
 }
 
 bool TrajectoryBot::simulateHoldMode(
-    PlayLayer* playLayer,
+    std::vector<ObjBox> const& objs,
     PredictedState state,
     BotMode mode,
     bool hold,
-    float horizontalSpeed
+    float horizontalSpeed,
+    float floorY,
+    float ceilY
 ) {
-    constexpr int kHorizon = 110;
-    const float floorY = 105.f;
-    const float ceilY = 375.f;
-
+    constexpr int kHorizon = 75;
     if (mode == BotMode::Ball && hold && state.onGround) {
         state.flipped = !state.flipped;
         state.onGround = false;
@@ -162,7 +223,7 @@ bool TrajectoryBot::simulateHoldMode(
             state.onGround = true;
             if (mode == BotMode::Wave) return false;
         }
-        if (isHazardAt(playLayer, state.x, state.y, 8.f)) {
+        if (isHazardAt(objs, state.x, state.y, 9.f)) {
             return false;
         }
     }
@@ -174,10 +235,27 @@ bool TrajectoryBot::decideInput(PlayLayer* playLayer, PlayerObject* player) {
     (void)m_internalOnly;
 
     BotMode mode = detectMode(player);
-    float speed = 311.58f * std::max(0.5f, player->m_playerSpeed);
+    float speedMult = std::max(0.5f, static_cast<float>(player->m_playerSpeed));
+    float speed = 311.58f * speedMult;
+    float px = player->getPositionX();
+    float py = player->getPositionY();
+
+    if (px < m_lastX - 10.f) {
+        m_ufoCooldown = 0.f;
+    }
+    float dxFrame = (m_lastX > -9000.f && px > m_lastX) ? (px - m_lastX) : 0.f;
+    m_lastX = px;
+    if (m_ufoCooldown > 0.f) {
+        m_ufoCooldown = std::max(0.f, m_ufoCooldown - (dxFrame / speed));
+    }
+
+    float floorY = 105.f;
+    float ceilY = std::max(375.f, py + 150.f);
+    auto nearby = collectNearby(playLayer, px, 340.f * speedMult);
+
     PredictedState now {
-        player->getPositionX(),
-        player->getPositionY(),
+        px,
+        py,
         static_cast<float>(player->m_yVelocity),
         player->m_isOnGround,
         player->m_isUpsideDown,
@@ -187,60 +265,107 @@ bool TrajectoryBot::decideInput(PlayLayer* playLayer, PlayerObject* player) {
     if (mode == BotMode::Cube) {
         if (!player->m_isOnGround) return false;
 
-        // Strict safety padding inside planning so Femme clears spike tips cleanly.
-        bool hazardInFront = false;
-        for (float look = 18.f; look <= 110.f; look += 10.f) {
-            if (isHazardAt(playLayer, now.x + look, now.y + 4.f, 13.f)) {
-                hazardInFront = true;
+        float hazardNearDist = 72.f * speedMult;
+        float hazardScanDist = 112.f * speedMult;
+        bool hazardImmediate = false;
+        bool hazardAhead = false;
+
+        for (float look = 12.f; look <= hazardScanDist; look += 10.f) {
+            if (isHazardAt(nearby, px + look, py, 14.f)) {
+                hazardAhead = true;
+                if (look <= hazardNearDist) hazardImmediate = true;
                 break;
             }
         }
-        if (!hazardInFront) return false;
 
-        bool jumpSafe = simulateCubeBranch(playLayer, now, true, m_lookaheadJumps, speed);
-        if (!jumpSafe) return false;
+        bool wallBlocking = isWallAhead(nearby, px, py, 64.f * speedMult, now.flipped);
+        if (!hazardAhead && !wallBlocking) {
+            return false;
+        }
 
-        // Look ahead slightly: if waiting 10ms causes immediate death, jump NOW.
+        // If a spike or solid wall is right in front of the cube, ALWAYS jump rather than freezing!
+        if (wallBlocking || hazardImmediate) {
+            return true;
+        }
+
+        bool jumpSafe = simulateCubeBranch(nearby, now, true, m_lookaheadJumps, speed, floorY, ceilY);
+        if (!jumpSafe) {
+            return isHazardAt(nearby, px + 62.f * speedMult, py, 14.f);
+        }
+
         PredictedState delayed = now;
-        delayed.x += speed * 0.025f;
-        bool delayedJumpSafe = !isHazardAt(playLayer, delayed.x, delayed.y, 13.f) &&
-            simulateCubeBranch(playLayer, delayed, true, m_lookaheadJumps, speed);
+        delayed.x += speed * 0.03f;
+        bool delayedSafe = !isHazardAt(nearby, delayed.x, delayed.y, 13.f) &&
+            simulateCubeBranch(nearby, delayed, true, m_lookaheadJumps, speed, floorY, ceilY);
+        if (!delayedSafe) return true;
 
-        if (!delayedJumpSafe) return true;
-
-        // Otherwise commit cleanly once within optimal clearance window (~76px).
-        return isHazardAt(playLayer, now.x + 76.f, now.y + 4.f, 13.f);
+        return isHazardAt(nearby, px + 76.f * speedMult, py, 14.f);
     }
 
-    // Ship, Ball, UFO, Wave: evaluate press vs release horizon with corridor centering.
-    bool pressSafe = simulateHoldMode(playLayer, now, mode, true, speed);
-    bool releaseSafe = simulateHoldMode(playLayer, now, mode, false, speed);
+    // Compute corridor target Y from upcoming solids and hazards for Ship/Wave/UFO/Ball
+    float safeMin = floorY + 26.f;
+    float safeMax = std::min(ceilY - 26.f, 345.f);
+    for (auto const& o : nearby) {
+        float dx = o.minX - px;
+        if (dx < -10.f || dx > 250.f * speedMult) continue;
+        float midY = (o.minY + o.maxY) * 0.5f;
+        if (midY <= py) {
+            safeMin = std::max(safeMin, o.maxY + 26.f);
+        } else {
+            safeMax = std::min(safeMax, o.minY - 26.f);
+        }
+    }
+    if (safeMax < safeMin) {
+        float avg = (safeMin + safeMax) * 0.5f;
+        safeMin = avg - 12.f;
+        safeMax = avg + 12.f;
+    }
+    float targetY = (safeMin + safeMax) * 0.5f;
 
-    if (pressSafe && !releaseSafe) return true;
-    if (!pressSafe && releaseSafe) return false;
+    bool pressSafe = simulateHoldMode(nearby, now, mode, true, speed, floorY, ceilY);
+    bool releaseSafe = simulateHoldMode(nearby, now, mode, false, speed, floorY, ceilY);
 
     if (mode == BotMode::Ball) {
         if (!player->m_isOnGround) return false;
-        return isHazardAt(playLayer, now.x + 78.f, now.y, 12.f);
+        if (pressSafe && !releaseSafe) return true;
+        if (!pressSafe && releaseSafe) return false;
+        for (float look = 16.f; look <= 86.f * speedMult; look += 12.f) {
+            if (isHazardAt(nearby, px + look, py, 13.f)) return true;
+        }
+        return isWallAhead(nearby, px, py, 66.f * speedMult, now.flipped);
     }
 
     if (mode == BotMode::UFO) {
-        return (now.y < 145.f && now.vy < 0.f);
+        if (m_ufoCooldown > 0.f) return false;
+        bool wantHop = false;
+        if (pressSafe && !releaseSafe) wantHop = true;
+        else if (!pressSafe && releaseSafe) wantHop = false;
+        else if (!now.flipped) wantHop = (py < targetY - 10.f && now.vy < 45.f);
+        else wantHop = (py > targetY + 10.f && now.vy > -45.f);
+
+        if (wantHop) m_ufoCooldown = 0.14f;
+        return wantHop;
     }
 
-    // Ship & Wave: steer smoothly toward the upcoming corridor midpoint
-    float safeMin = 115.f;
-    float safeMax = 365.f;
-    if (playLayer->m_objects) {
-        for (auto* obj : CCArrayExt<GameObject*>(playLayer->m_objects)) {
-            if (!obj || obj->m_objectType != GameObjectType::Solid) continue;
-            float dx = obj->getPositionX() - now.x;
-            if (dx < 0.f || dx > 280.f) continue;
-            auto box = obj->getObjectRect();
-            if (box.getMinY() <= 140.f) safeMin = std::max(safeMin, box.getMaxY() + 26.f);
-            else safeMax = std::min(safeMax, box.getMinY() - 26.f);
+    // Ship & Wave
+    if (pressSafe && !releaseSafe) return true;
+    if (!pressSafe && releaseSafe) return false;
+
+    if (mode == BotMode::Wave) {
+        bool below = py < targetY - 4.f;
+        bool above = py > targetY + 4.f;
+        if (!now.flipped) {
+            if (below) return true;
+            if (above) return false;
+        } else {
+            if (above) return true;
+            if (below) return false;
         }
+        return m_holding;
     }
-    float targetY = (safeMin + safeMax) * 0.5f;
-    return now.y < targetY;
+
+    // Ship PD control
+    float projectedY = py + now.vy * 0.14f;
+    m_holding = now.flipped ? (projectedY > targetY) : (projectedY < targetY);
+    return m_holding;
 }

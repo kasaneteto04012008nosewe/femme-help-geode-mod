@@ -3,11 +3,42 @@
 #include <array>
 
 static size_t g_rotationIndex = 0;
+static int g_openPopups = 0;
+
+bool FemmePopup::isOpen() {
+    return g_openPopups > 0;
+}
+
+void FemmePopup::releaseOpenFlag() {
+    if (m_countedOpen) {
+        m_countedOpen = false;
+        if (g_openPopups > 0) g_openPopups--;
+    }
+}
+
+FemmePopup::~FemmePopup() {
+    this->releaseOpenFlag();
+}
+
+void FemmePopup::onClose(CCObject* sender) {
+    this->releaseOpenFlag();
+    Popup::onClose(sender);
+}
 
 std::string FemmePopup::resolveResourcePath(std::string const& relativeName) {
-    auto fullPath = Mod::get()->getResourcesDir() / relativeName;
+    auto resDir = Mod::get()->getResourcesDir();
+    auto fullPath = resDir / relativeName;
     if (fullPath.exists()) {
         return fullPath.string();
+    }
+    // Geode flattens "resources.files" subfolders into the mod resources root at runtime
+    auto slash = relativeName.find_last_of("/\\");
+    if (slash != std::string::npos) {
+        auto baseName = relativeName.substr(slash + 1);
+        auto flatPath = resDir / baseName;
+        if (flatPath.exists()) {
+            return flatPath.string();
+        }
     }
     return "";
 }
@@ -23,6 +54,8 @@ void FemmePopup::playVoiceForMood(FemmeMood mood) {
     auto fullPath = this->resolveResourcePath(voicePath);
     if (!fullPath.empty()) {
         FMODAudioEngine::sharedEngine()->playEffect(fullPath);
+    } else {
+        log::warn("Femme voice file not found: {}", voicePath);
     }
 }
 
@@ -64,6 +97,9 @@ std::string FemmePopup::pickTextSpriteForMood(FemmeMood mood) {
 
 bool FemmePopup::init(FemmeMood mood, std::string message, std::function<void(bool)> onChoice) {
     if (!Popup::init(310.f, 226.f)) return false;
+
+    m_countedOpen = true;
+    g_openPopups++;
 
     m_mood = mood;
     m_message = std::move(message);
@@ -124,13 +160,17 @@ bool FemmePopup::init(FemmeMood mood, std::string message, std::function<void(bo
 }
 
 void FemmePopup::onYes(CCObject*) {
-    if (m_onChoice) m_onChoice(true);
+    auto cb = std::move(m_onChoice);
+    this->releaseOpenFlag();
     this->onClose(nullptr);
+    if (cb) cb(true);
 }
 
 void FemmePopup::onNo(CCObject*) {
-    if (m_onChoice) m_onChoice(false);
+    auto cb = std::move(m_onChoice);
+    this->releaseOpenFlag();
     this->onClose(nullptr);
+    if (cb) cb(false);
 }
 
 void FemmePopup::onAck(CCObject*) {

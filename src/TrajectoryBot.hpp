@@ -10,6 +10,15 @@ enum class BotMode {
     Wave
 };
 
+struct ObjBox {
+    float minX;
+    float maxX;
+    float minY;
+    float maxY;
+    bool hazard;
+    bool solid;
+};
+
 struct PredictedState {
     float x;
     float y;
@@ -37,32 +46,38 @@ public:
     void reset();
 
     BotMode detectMode(PlayerObject* player) const;
-
-    // Returns { shouldPressOrHold, shouldRelease } for the current physics tick.
     bool decideInput(PlayLayer* playLayer, PlayerObject* player);
 
+private:
+    std::vector<ObjBox> collectNearby(PlayLayer* playLayer, float playerX, float maxLook) const;
+    bool isHazardAt(std::vector<ObjBox> const& objs, float x, float y, float hitboxHalf = 10.f) const;
+    bool isWallAhead(std::vector<ObjBox> const& objs, float x, float y, float lookDist, bool flipped) const;
+    float groundYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackFloor) const;
+    float ceilingYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackCeil) const;
+
     bool simulateCubeBranch(
-        PlayLayer* playLayer,
-        PredictedState start,
+        std::vector<ObjBox> const& objs,
+        PredictedState state,
         bool startWithJump,
         int remainingJumps,
-        float horizontalSpeed
+        float horizontalSpeed,
+        float floorY,
+        float ceilY
     );
 
     bool simulateHoldMode(
-        PlayLayer* playLayer,
-        PredictedState start,
+        std::vector<ObjBox> const& objs,
+        PredictedState state,
         BotMode mode,
         bool hold,
-        float horizontalSpeed
+        float horizontalSpeed,
+        float floorY,
+        float ceilY
     );
 
-    bool isHazardAt(PlayLayer* playLayer, float x, float y, float hitboxHalf = 9.f) const;
-    float groundYAt(PlayLayer* playLayer, float x, float currentY) const;
-    float ceilingYAt(PlayLayer* playLayer, float x) const;
-
-private:
     int m_lookaheadJumps = 5;
     bool m_internalOnly = true;
     bool m_holding = false;
+    float m_ufoCooldown = 0.f;
+    float m_lastX = -9999.f;
 };
