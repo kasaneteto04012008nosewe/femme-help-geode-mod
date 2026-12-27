@@ -104,6 +104,8 @@ class $modify(FemmePlayLayer, PlayLayer) {
 
         int lookahead = static_cast<int>(Mod::get()->getSettingValue<int64_t>("lookahead-jumps"));
         bool internalOnly = Mod::get()->getSettingValue<bool>("internal-trajectory-only");
+        femme_state::botP1.clearLevelMemory();
+        femme_state::botP2.clearLevelMemory();
         femme_state::botP1.configure(lookahead, internalOnly);
         femme_state::botP2.configure(lookahead, internalOnly);
 
@@ -143,6 +145,8 @@ class $modify(FemmePlayLayer, PlayLayer) {
         int threshold = static_cast<int>(Mod::get()->getSettingValue<int64_t>("death-threshold"));
 
         if (femme_state::botActive) {
+            if (m_player1) femme_state::botP1.recordDeath(m_player1->getPositionX());
+            if (m_gameState.m_isDualMode && m_player2) femme_state::botP2.recordDeath(m_player2->getPositionX());
             femme_state::femmeAttempts++;
             if (femme_state::femmeAttempts >= maxAttempts) {
                 femme_state::botActive = false;

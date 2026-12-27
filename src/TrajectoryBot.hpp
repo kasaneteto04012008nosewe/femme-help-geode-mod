@@ -20,10 +20,14 @@ struct ObjBox {
     float maxY;
     float cx;
     float cy;
+    float radius;
     int objectId;
     bool hazard;
+    bool circleHazard;
     bool solid;
+    bool passable;
     bool orb;
+    bool pad;
 };
 
 struct PredictedState {
@@ -35,47 +39,128 @@ struct PredictedState {
     bool alive;
 };
 
+struct ActionRecord {
+    float x;
+    BotMode mode;
+    bool held;
+};
+
+struct DeathHint {
+    float x;
+    BotMode mode;
+    int variant;
+    int deaths;
+};
+
+struct RolloutResult {
+    bool survived;
+    float endX;
+    float endY;
+    float minClearance;
+    int jumpsUsed;
+};
+
+struct CorridorPath {
+    float startX;
+    float stepX;
+    float minY;
+    float stepY;
+    int cols;
+    int rows;
+    std::vector<float> bestY;
+    std::vector<bool> validCol;
+};
+
 /**
- * Physics-based lookahead bot (NOT a macro recorder).
- * Supports Cube, Ship, Ball, UFO, Wave, Robot, Spider, Swing + Jump Orbs.
+ * Real-time physics lookahead + 2D DP corridor pathfinder + online death-avoidance bot.
+ * Supports Cube, Ship, Ball, UFO, Wave, Robot, Spider, Swing + Jump Orbs & Pads.
+ * No hardcoded macros: works live on any Geometry Dash level.
  */
 class TrajectoryBot {
 public:
-    static constexpr float kDt = 1.f / 240.f;
-    static constexpr float kGravity = -2150.f;
-    static constexpr float kJumpVelocity = 690.f;
-    static constexpr float kShipAccel = 1150.f;
-    static constexpr float kUfoHopVelocity = 520.f;
+    static constexpr float kSimDt = 1.f / 120.f;
 
     TrajectoryBot() = default;
 
     void configure(int lookaheadJumps, bool internalOnly);
     void reset();
+    void clearLevelMemory();
+    void recordDeath(float deathX);
 
     BotMode detectMode(PlayerObject* player) const;
     bool decideInput(PlayLayer* playLayer, PlayerObject* player, float dt);
 
 private:
-    std::vector<ObjBox> collectNearby(PlayLayer* playLayer, float playerX, float maxLook) const;
+    static float speedFromPortal(float playerSpeed);
     static bool isJumpOrbId(int id);
-    bool isHazardAt(std::vector<ObjBox> const& objs, float x, float y, float halfX, float halfY) const;
-    bool findUpcomingHazard(std::vector<ObjBox> const& objs, float px, float py, float minDx, float maxDx, bool flipped, float& outDx) const;
-    bool findUpcomingWall(std::vector<ObjBox> const& objs, float px, float py, float minDx, float maxDx, bool flipped, float& outDx, float& outTopY) const;
-    float groundYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackFloor) const;
-    float ceilingYAt(std::vector<ObjBox> const& objs, float x, float currentY, float fallbackCeil) const;
+    static bool isJumpPadId(int id);
 
-    bool simulateHoldMode(
+    void refreshCache(PlayLayer* playLayer, float px, float lookAhead, float dt);
+    void collectWindow(float minX, float maxX, std::vector<ObjBox>& out) const;
+
+    bool hitsHazard(std::vector<ObjBox> const& objs, float x, float y, float halfW, float halfH, float& outClearance) const;
+    bool stepPhysics(
         std::vector<ObjBox> const& objs,
-        PredictedState state,
+        PredictedState& st,
         BotMode mode,
-        bool hold,
-        float horizontalSpeed,
+        bool mini,
+        float speed,
+        float dt,
         float floorY,
-        float ceilY
-    );
+        float ceilY,
+        bool allowSolidsAsLethalWall,
+        bool solidFloorSlide,
+        float& minClearance,
+        float& lastPadX
+    ) const;
+
+    RolloutResult simulateGroundMode(
+        std::vector<ObjBox> const& objs,
+        PredictedState start,
+        BotMode mode,
+        bool mini,
+        float speed,
+        float floorY,
+        float ceilY,
+        float delayBeforeAction,
+        float holdDuration,
+        float horizonSec,
+        int depthLeft
+    ) const;
+
+    RolloutResult simulateAirMode(
+        std::vector<ObjBox> const& objs,
+        PredictedState start,
+        BotMode mode,
+        bool mini,
+        float speed,
+        float floorY,
+        float ceilY,
+        bool holdOrTap,
+        float horizonSec
+    ) const;
+
+    CorridorPath buildCorridorDP(
+        std::vector<ObjBox> const& objs,
+        float startX,
+        float startY,
+        BotMode mode,
+        bool mini,
+        float speed,
+        float floorY,
+        float ceilY,
+        float lookDist
+    ) const;
+
+    float sampleTargetY(CorridorPath const& path, float x, float fallbackY) const;
+    void applyOrbEffect(PredictedState& st, int orbId, bool mini, float speed, std::vector<ObjBox> const& objs, float floorY, float ceilY) const;
+    void applyPadEffect(PredictedState& st, int padId, bool mini, std::vector<ObjBox> const& objs, float floorY, float ceilY) const;
+    float findOppositeSurfaceY(std::vector<ObjBox> const& objs, float x, float currentY, bool currentlyFlipped, float halfSize, float floorY, float ceilY) const;
+    DeathHint const* findHintNear(float x, BotMode mode) const;
 
     int m_lookaheadJumps = 5;
     bool m_internalOnly = true;
+
     bool m_holding = false;
     float m_ufoCooldown = 0.f;
     float m_waveCooldown = 0.f;
@@ -83,5 +168,18 @@ private:
     float m_robotHoldTimer = 0.f;
     float m_orbTapTimer = 0.f;
     float m_lastOrbX = -99999.f;
+
     float m_lastX = -99999.f;
+    float m_lastY = 0.f;
+    bool m_hasLastPos = false;
+    float m_estVx = 311.58f;
+    float m_estVy = 0.f;
+    float m_arenaCeilY = 390.f;
+
+    std::vector<ObjBox> m_cachedObjs;
+    float m_cacheCenterX = -99999.f;
+    float m_cacheAge = 999.f;
+
+    std::vector<ActionRecord> m_trace;
+    std::vector<DeathHint> m_deathHints;
 };
